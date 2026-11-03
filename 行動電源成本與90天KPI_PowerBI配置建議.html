@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行動電源成本試算與 90 天 KPI｜Power BI 資料結構與視覺化配置</title>
+<style>
+  :root{
+    --paper:#F6F4F0; --card:#FFFFFF; --ink:#16202B; --ink-2:#3C4A57; --muted:#7C8894;
+    --line:#E7E3DC; --line-2:#EFEBE4; --teal:#0F766E; --teal-soft:#E7F3F1;
+    --red:#C0392B; --red-soft:#FBEDEB; --amber:#B45309; --amber-soft:#FDF3E3;
+    --grey:#7A8794; --grey-soft:#F1F3F5;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:"Noto Sans TC","PingFang TC","Hiragino Sans TC","Microsoft JhengHei",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:15px; line-height:1.75; letter-spacing:.01em;
+  }
+  .wrap{max-width:1120px; margin:0 auto; padding:36px 24px 80px}
+  h1,h2,h3,h4{line-height:1.35; margin:0}
+  a{color:var(--teal)}
+  .num{font-variant-numeric:tabular-nums; font-feature-settings:"tnum"}
+
+  /* ---------- 封面 ---------- */
+  .hero{background:var(--ink); color:#fff; border-radius:18px; padding:34px 34px 30px; position:relative; overflow:hidden}
+  .hero:after{content:""; position:absolute; right:-60px; top:-70px; width:260px; height:260px; border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, rgba(15,118,110,.55), rgba(15,118,110,0) 70%)}
+  .hero .eyebrow{font-size:12px; letter-spacing:.22em; color:#8FB7B2; text-transform:uppercase; margin-bottom:12px}
+  .hero h1{font-size:27px; font-weight:700; letter-spacing:.02em}
+  .hero .sub{margin-top:12px; color:#C6CFD7; font-size:14px; max-width:760px}
+  .hero .meta{margin-top:22px; display:flex; flex-wrap:wrap; gap:10px}
+  .chip{border:1px solid rgba(255,255,255,.22); border-radius:999px; padding:5px 14px; font-size:12.5px; color:#DCE3E9; background:rgba(255,255,255,.05)}
+
+  /* ---------- 區段 ---------- */
+  section{margin-top:38px}
+  .sec-head{display:flex; align-items:flex-start; gap:14px; margin-bottom:16px}
+  .sec-no{flex:0 0 auto; width:34px; height:34px; border-radius:10px; background:var(--ink); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; margin-top:2px}
+  .sec-head h2{font-size:20px; font-weight:700}
+  .sec-head p{margin:4px 0 0; color:var(--muted); font-size:13.5px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px 24px; box-shadow:0 1px 2px rgba(22,32,43,.04)}
+  .card + .card{margin-top:16px}
+  .card h3{font-size:16px; font-weight:700; margin-bottom:4px}
+  .card h4{font-size:13.5px; font-weight:700; color:var(--ink-2); margin:18px 0 8px; letter-spacing:.04em}
+  .card .hint{color:var(--muted); font-size:13px; margin:0 0 14px}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  @media (max-width:820px){ .grid2,.grid3{grid-template-columns:1fr} }
+
+  /* ---------- KPI 卡片 ---------- */
+  .kpi{border:1px solid var(--line); border-radius:12px; padding:16px 18px; background:linear-gradient(180deg,#FDFCFA,#FFFFFF)}
+  .kpi .k-label{font-size:12px; color:var(--muted); letter-spacing:.06em}
+  .kpi .k-value{font-size:26px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums}
+  .kpi .k-foot{font-size:12px; color:var(--ink-2); margin-top:4px}
+  .kpi.teal .k-value{color:var(--teal)} .kpi.red .k-value{color:var(--red)} .kpi.amber .k-value{color:var(--amber)}
+
+  /* ---------- 表格 ---------- */
+  .tbl-wrap{overflow-x:auto; margin:6px 0 4px}
+  table.tbl{width:100%; border-collapse:collapse; font-size:13.5px}
+  table.tbl th{background:#FAF8F5; text-align:left; font-weight:700; font-size:12.5px; letter-spacing:.05em;
+    color:var(--ink-2); padding:9px 12px; border-bottom:1.5px solid var(--ink); white-space:nowrap}
+  table.tbl td{padding:8px 12px; border-bottom:1px solid var(--line-2); vertical-align:top}
+  table.tbl td.r, table.tbl th.r{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap}
+  table.tbl td.c, table.tbl th.c{text-align:center; white-space:nowrap}
+  table.tbl tr.sum td{background:#F4F1EB; font-weight:700; border-top:1.5px solid var(--ink); border-bottom:none}
+  table.tbl tr.gp td{background:var(--teal-soft); font-weight:700; color:#0B5A54; border-bottom:none}
+  table.tbl tr.sub td{background:#FAF8F5; font-weight:700}
+  table.tbl tr:hover td{background:#FBFAF7}
+  .mono{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace; font-size:12.5px}
+
+  /* ---------- 標籤與提示 ---------- */
+  .tag{display:inline-block; font-size:11px; padding:1.5px 8px; border-radius:999px; letter-spacing:.04em; white-space:nowrap; vertical-align:1px}
+  .tag.assume{background:var(--amber-soft); color:var(--amber); border:1px solid #F0DCBB}
+  .tag.verify{background:var(--red-soft); color:var(--red); border:1px solid #F2CFCB}
+  .tag.fixed{background:var(--grey-soft); color:var(--ink-2); border:1px solid var(--line)}
+  .tag.ok{background:var(--teal-soft); color:var(--teal); border:1px solid #CBE4E1}
+
+  .note{border:1px solid #F0DCBB; background:var(--amber-soft); border-radius:12px; padding:16px 18px; margin-top:14px}
+  .note h4{margin:0 0 6px; color:#8A3F06; font-size:13.5px; letter-spacing:.05em}
+  .note p, .note li{color:#6B4415; font-size:13px; margin:4px 0}
+  .note ul{margin:6px 0 0; padding-left:20px}
+  .note.red{border-color:#F2CFCB; background:var(--red-soft)}
+  .note.red h4, .note.red p, .note.red li{color:#8E2B20}
+  .note.teal{border-color:#CBE4E1; background:var(--teal-soft)}
+  .note.teal h4, .note.teal p, .note.teal li{color:#0B5A54}
+
+  figure{margin:0}
+  figure .fig-head{display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:6px}
+  figcaption{font-size:12.5px; color:var(--muted); margin-top:8px; line-height:1.6}
+
+  .code{background:#111A24; color:#DDE6EE; border-radius:12px; padding:16px 18px; overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace; font-size:12.5px; line-height:1.7; margin:10px 0 0}
+  .code .c{color:#7FA9A4} .code .k{color:#E8B96B} .code .s{color:#9EC7A0}
+
+  .page-banner{display:flex; align-items:center; gap:12px; background:var(--ink); color:#fff; border-radius:12px 12px 0 0; padding:12px 20px}
+  .page-banner .pno{font-size:11px; letter-spacing:.2em; color:#8FB7B2}
+  .page-banner h3{font-size:16.5px; font-weight:700; color:#fff}
+  .page-body{border:1px solid var(--line); border-top:none; border-radius:0 0 12px 12px; padding:20px; background:#fff}
+
+  .flow{list-style:none; margin:0; padding:0; counter-reset:step}
+  .flow li{position:relative; padding:0 0 14px 34px; counter-increment:step}
+  .flow li:before{content:counter(step); position:absolute; left:0; top:1px; width:22px; height:22px; border-radius:50%;
+    background:var(--teal-soft); color:var(--teal); font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center}
+  .flow li:last-child{padding-bottom:0}
+  .flow b{font-size:13.5px}
+  .flow p{margin:2px 0 0; font-size:13px; color:var(--ink-2)}
+
+  footer{margin-top:46px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.8}
+  .toc{display:flex; flex-wrap:wrap; gap:8px; margin-top:18px}
+  .toc a{text-decoration:none; font-size:12.5px; border:1px solid var(--line); background:#fff; border-radius:999px; padding:5px 13px; color:var(--ink-2)}
+  .toc a:hover{border-color:var(--teal); color:var(--teal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="eyebrow">Power BI 建檔包 · Cost Model &amp; 90-Day KPI</div>
+    <h1>行動電源成本試算與 90 天 KPI<br>資料結構說明 + 各頁視覺化配置建議</h1>
+    <p class="sub">10,000mAh／約 37Wh BSMI 認證行動電源 · 蝦皮店到店／超商取貨 · CCC 8507.60.00.10-7。本文件可直接複製到 Power BI：星狀模型 6 張資料表、第 1～3 頁視覺化配置、What-if 參數與 DAX 量值，全部數字與誠實聲明均完整保留。</p>
+    <div class="meta">
+      <span class="chip">售價 NT$699</span>
+      <span class="chip">總成本 NT$529.09（75.7%）</span>
+      <span class="chip">單件毛利 NT$169.91（24.3%）</span>
+      <span class="chip">進價 US$8 × 32.5</span>
+      <span class="chip">關稅 5%（假設）</span>
+      <span class="chip">退貨率 8%（假設）</span>
+    </div>
+    <nav class="toc">
+      <a href="#s1">01 商品設定與誠實聲明</a>
+      <a href="#s2">02 單件成本與毛利試算表</a>
+      <a href="#s3">03 星狀資料模型（6 表）</a>
+      <a href="#s4">04 第 1 頁 · 成本瀑布圖</a>
+      <a href="#s5">05 第 2 頁 · 敏感性分析</a>
+      <a href="#s6">06 第 3 頁 · 90 天 KPI</a>
+      <a href="#s7">07 DAX 量值與建檔步驟</a>
+    </nav>
+  </header>
+
+  <!-- ============ 01 ============ -->
+  <section id="s1">
+    <div class="sec-head">
+      <div class="sec-no">01</div>
+      <div><h2>商品設定與誠實聲明</h2><p>先固定「哪些數字是假設、哪些必須回官方查證」，再開始建模。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>商品與營運設定</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:170px">設定項</th><th>內容</th><th class="c" style="width:110px">性質</th></tr></thead>
+          <tbody>
+            <tr><td>商品</td><td>10,000mAh／約 37Wh 行動電源，具 BSMI 認證</td><td class="c"><span class="tag fixed">事實</span></td></tr>
+            <tr><td>貨品分類</td><td class="mono">CCC 8507.60.00.10-7（鋰離子蓄電池行動電源）</td><td class="c"><span class="tag verify">需查證</span></td></tr>
+            <tr><td>售價</td><td class="num">NT$699</td><td class="c"><span class="tag assume">假設</span></td></tr>
+            <tr><td>通路</td><td>蝦皮，店到店／超商取貨</td><td class="c"><span class="tag fixed">設定</span></td></tr>
+            <tr><td>進貨</td><td>中國供應商海運，進價 US$8，匯率 NT$32.5／US$1</td><td class="c"><span class="tag assume">假設</span></td></tr>
+            <tr><td>關稅</td><td class="num">以 5% 假設值計算</td><td class="c"><span class="tag verify">需替換</span></td></tr>
+            <tr><td>平台費用結構（蝦皮 2026）</td><td class="num">成交手續費 4%、免運方案服務費 6%、金流與系統處理費 2.5%、代收轉付發票費 NT$2.5／張</td><td class="c"><span class="tag verify">需查證</span></td></tr>
+            <tr><td>廣告費</td><td class="num">每件 NT$70（約售價 10%）</td><td class="c"><span class="tag assume">假設</span></td></tr>
+            <tr><td>退貨損耗</td><td class="num">退貨率 8%，換算每件 NT$35</td><td class="c"><span class="tag assume">假設</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <h4>誠實聲明（建議原稿置於第 1 頁文字框，逐字保留）</h4>
+        <p><b>本試算中的「假設值」：</b>進價 US$8、匯率 NT$32.5、海運分攤 NT$25、關稅 5%、營業稅 5%、包材 NT$12、倉儲 NT$8、退貨率 8%（對應 NT$35）、廣告費 NT$70、蝦皮 2026 平台費率、官網通路費率（見第 2 頁）。以上皆為試算用途的「假設值」，非實際帳務數字。</p>
+        <p><b>「應回官方查證」項目：</b></p>
+        <ul>
+          <li>正式進口稅率請以「關港貿單一窗口」（稅則號列 CCC 8507.60.00.10-7）實際稅率替換 5% 假設值。</li>
+          <li>蝦皮各項費率（成交手續費／免運方案服務費／金流與系統處理費／代收轉付發票費）請以賣家中心最新公告為準。</li>
+          <li>BSMI 字號請以實際認證證書字號填入，並於標檢局資料庫查證；Wh 與鋰含量標示需符合商品標示規定。</li>
+          <li>鋰電池運輸（海運／空運）須符合 UN38.3、MSDS 與包裝規範，相關檢驗與文件費本表未列。</li>
+        </ul>
+        <p><b>本表未包含：</b>公司管銷、設計與拍攝、樣品與驗貨、匯兌損失、資金成本、平台其他雜費、退貨二次上架前物流費。實損益請以實際出貨與帳務資料回填 Fact 表後重算。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 02 ============ -->
+  <section id="s2">
+    <div class="sec-head">
+      <div class="sec-no">02</div>
+      <div><h2>單件成本與毛利試算表</h2><p>完整保留原始數字；本表同時作為 Power BI 的「單件成本基準表」（建議命名 Cost_SingleUnit）。</p></div>
+    </div>
+
+    <div class="card">
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:180px">成本項目</th><th>計算方式</th><th class="r" style="width:120px">金額（NT$）</th><th class="r" style="width:90px">占售價</th></tr></thead>
+          <tbody>
+            <tr><td>商品進價</td><td>US$8 × 32.5</td><td class="r">260.00</td><td class="r">37.2%</td></tr>
+            <tr><td>國際運費</td><td>海運分攤</td><td class="r">25.00</td><td class="r">3.6%</td></tr>
+            <tr><td>進口關稅</td><td>(260+25)×5%</td><td class="r">14.25</td><td class="r">2.0%</td></tr>
+            <tr><td>營業稅</td><td>(260+25+14.25)×5%</td><td class="r">14.96</td><td class="r">2.1%</td></tr>
+            <tr><td>包材</td><td>紙盒、氣泡袋、說明書</td><td class="r">12.00</td><td class="r">1.7%</td></tr>
+            <tr><td>倉儲</td><td>平均每件分攤</td><td class="r">8.00</td><td class="r">1.1%</td></tr>
+            <tr><td>退貨損耗</td><td>退貨率 8%（含運費、翻新、報廢）</td><td class="r">35.00</td><td class="r">5.0%</td></tr>
+            <tr><td>平台成交手續費</td><td>699×4%</td><td class="r">27.96</td><td class="r">4.0%</td></tr>
+            <tr><td>免運方案服務費</td><td>699×6%</td><td class="r">41.94</td><td class="r">6.0%</td></tr>
+            <tr><td>金流與系統處理費</td><td>699×2.5%</td><td class="r">17.48</td><td class="r">2.5%</td></tr>
+            <tr><td>代收轉付發票費</td><td>每張 NT$2.5</td><td class="r">2.50</td><td class="r">0.4%</td></tr>
+            <tr><td>廣告費</td><td>每件分攤</td><td class="r">70.00</td><td class="r">10.0%</td></tr>
+            <tr class="sum"><td>總成本</td><td>—</td><td class="r">529.09</td><td class="r">75.7%</td></tr>
+            <tr class="sub"><td>售價</td><td>—</td><td class="r">699.00</td><td class="r">100%</td></tr>
+            <tr class="gp"><td>單件毛利</td><td>699−529.09</td><td class="r">169.91</td><td class="r">24.3%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint" style="margin-top:12px">驗算：12 項成本合計 529.09 = 售價 699 − 單件毛利 169.91；占售價合計 75.7%。此表為「單件基準值」，第 1 頁瀑布圖、第 2 頁敏感性矩陣、第 3 頁 KPI 的「單件毛利率 ≥ 20%」全部由此表推導。</p>
+    </div>
+  </section>
+  <!-- ============ 03 ============ -->
+  <section id="s3">
+    <div class="sec-head">
+      <div class="sec-no">03</div>
+      <div><h2>星狀資料模型（可直接建檔）</h2><p>1 個維度表 + 5 個事實表；所有關係為「一對多」，篩選方向一律「單一」，避免迴圈。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>關係圖（Model View 請照此拉線）</h3>
+      <p class="hint">Dim_Product 置中，四張事實表以其 Product_ID 或 Order_ID 對回；Fact_Sales 為交易主表，Fact_PlatformFee 以 Order_ID 對 Fact_Sales（一對一／一對多皆可）。Fact_KPI 為無關聯的獨立事實表，僅用於第 3 頁。</p>
+      <div class="mono" style="background:#FAF8F5;border:1px solid var(--line);border-radius:10px;padding:16px;line-height:2.1;font-size:12.5px;white-space:pre;overflow-x:auto">                       ┌──────────────────┐
+                       │   Dim_Product    │ ← 商品主檔（1 列 = 1 SKU）
+                       │ PK: Product_ID   │
+                       └────────┬─────────┘
+              ┌────────────────┼──────────────────┬─────────────────┐
+              │ 1             │ 1                │ 1               │ 1
+        ┌─────┴─────┐  ┌──────┴──────┐   ┌───────┴──────┐   ┌──────┴──────┐
+        │ Fact_     │  │  Fact_      │   │   Fact_      │   │   Fact_     │
+        │ ImportCost│  │  Sales      │   │   Ads        │   │   Platform  │
+        │ *: Product│  │  *: Product │   │   *: Product │   │   Fee       │
+        └───────────┘  └──────┬──────┘   └──────────────┘   └──────┬──────┘
+                             │ 1                                   │ *
+                             └─────────────────────────────────────┘
+                                   Fact_PlatformFee.*: Order_ID
+
+        Fact_KPI（獨立事實表，不建立關係；以「日期 + KPI 名稱」驅動第 3 頁）</div>
+    </div>
+
+    <div class="card">
+      <h3>Dim_Product — 商品維度</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">Product_ID</td><td class="c">文字</td><td class="mono">PP-10000-37W-BSMI　（主鍵，與所有事實表連結）</td></tr>
+            <tr><td class="mono">品名</td><td class="c">文字</td><td>10,000mAh 行動電源（BSMI）</td></tr>
+            <tr><td class="mono">容量 mAh</td><td class="c">整數</td><td class="mono">10000</td></tr>
+            <tr><td class="mono">Wh</td><td class="c">小數</td><td class="mono">37</td></tr>
+            <tr><td class="mono">BSMI 字號</td><td class="c">文字</td><td class="mono">（待填：實際認證證書字號）</td></tr>
+            <tr><td class="mono">供應商</td><td class="c">文字</td><td>中國供應商（名稱待填）</td></tr>
+            <tr><td class="mono">進價 USD</td><td class="c">小數</td><td class="mono">8.00</td></tr>
+            <tr><td class="mono">匯率</td><td class="c">小數</td><td class="mono">32.50</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note teal"><h4>Power BI 設定提醒</h4><p>「資料類型」請在 Power Query 就設好（數值用「小数」、日期用「日期」），再按「關閉並套用」。匯率與進價若要隨時間變動，建議另建 <span class="mono">Dim_FXRate(日期, USD_TWD)</span> 以日期關聯，初期可先用單一匯率 32.5。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>Fact_ImportCost — 進口成本事實表</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">Product_ID</td><td class="c">文字</td><td class="mono">PP-10000-37W-BSMI（→ Dim_Product）</td></tr>
+            <tr><td class="mono">進價</td><td class="c">小數</td><td class="mono">260.00（= US$8 × 32.5）</td></tr>
+            <tr><td class="mono">海運費</td><td class="c">小數</td><td class="mono">25.00（海運分攤）</td></tr>
+            <tr><td class="mono">關稅率</td><td class="c">百分比</td><td class="mono">5%（假設，需以單一窗口實際稅率替換）</td></tr>
+            <tr><td class="mono">營業稅率</td><td class="c">百分比</td><td class="mono">5%</td></tr>
+            <tr><td class="mono">包材</td><td class="c">小數</td><td class="mono">12.00</td></tr>
+            <tr><td class="mono">倉儲</td><td class="c">小數</td><td class="mono">8.00</td></tr>
+            <tr><td class="mono">報關費</td><td class="c">小數</td><td class="mono">0.00（未列入試算，如實際發生請回填）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><h4>隱藏假設請在模型中變成可見參數</h4><p>關稅與營業稅在原始試算裡是「寫死的 5%」。建議新增兩個 What-if 參數 <span class="mono">關稅率</span>、<span class="mono">營業稅率</span>（範圍 0%–15%，以 1% 為增量），並用計算欄 <span class="mono">關稅 = (進價+海運費) × 關稅率</span> 取代硬數字，之後換稅率只改參數即可。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>Fact_Sales — 銷售事實表（交易主表）</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">Order_ID</td><td class="c">文字</td><td class="mono">SP-20260101-0001（主鍵；與 Fact_PlatformFee 連結）</td></tr>
+            <tr><td class="mono">日期</td><td class="c">日期</td><td class="mono">2026/1/1（務必轉為日期型態，才能建日期表）</td></tr>
+            <tr><td class="mono">Product_ID</td><td class="c">文字</td><td class="mono">PP-10000-37W-BSMI（→ Dim_Product）</td></tr>
+            <tr><td class="mono">售價</td><td class="c">小數</td><td class="mono">699.00（促銷時可異動，用於敏感性）</td></tr>
+            <tr><td class="mono">數量</td><td class="c">整數</td><td class="mono">1</td></tr>
+            <tr><td class="mono">退貨旗標</td><td class="c">整數 / True-False</td><td class="mono">1 = 已退貨、0 = 正常（建議 0/1，ROAS／退貨率計算較穩）</td></tr>
+            <tr><td class="mono">通路</td><td class="c">文字</td><td class="mono">蝦皮 / 官網</td></tr>
+            <tr><td class="mono">配送方式</td><td class="c">文字</td><td class="mono">店到店 / 超商取貨 / 宅配</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">必建計算欄：<span class="mono">營收 = 售價 × 數量</span>、<span class="mono">淨營收 = 營收 × (1 − 退貨旗標)</span>、<span class="mono">退貨件數 = 數量 × 退貨旗標</span>。第 3 頁的「超商取貨占比 ≥ 55%」「退貨率 ≤ 8%」均由本表推導。</p>
+    </div>
+
+    <div class="card">
+      <h3>Fact_PlatformFee — 平台費用事實表</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:190px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">Order_ID</td><td class="c">文字</td><td class="mono">SP-20260101-0001（→ Fact_Sales）</td></tr>
+            <tr><td class="mono">成交手續費率</td><td class="c">百分比</td><td class="mono">4%</td></tr>
+            <tr><td class="mono">免運服務費率</td><td class="c">百分比</td><td class="mono">6%</td></tr>
+            <tr><td class="mono">金流費率</td><td class="c">百分比</td><td class="mono">2.5%</td></tr>
+            <tr><td class="mono">發票費</td><td class="c">小數</td><td class="mono">2.50（每張，代收轉付）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">用費率而非金額存，才能讓「費率調整」變成單一來源；金額一律由 DAX 現算（見 07）。官網訂單請將成交手續費率、免運服務費率留空或設 0，另以 <span class="mono">Fact_Sales[配送方式] = 宅配</span> 辨識。</p>
+    </div>
+
+    <div class="card">
+      <h3>Fact_Ads — 廣告事實表</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">日期</td><td class="c">日期</td><td class="mono">2026/1/1</td></tr>
+            <tr><td class="mono">Product_ID</td><td class="c">文字</td><td class="mono">PP-10000-37W-BSMI（→ Dim_Product）</td></tr>
+            <tr><td class="mono">廣告花費</td><td class="c">小數</td><td class="mono">700.00（單件假設 NT$70 × 當日件數）</td></tr>
+            <tr><td class="mono">曝光</td><td class="c">整數</td><td class="mono">12000</td></tr>
+            <tr><td class="mono">點擊</td><td class="c">整數</td><td class="mono">360</td></tr>
+            <tr><td class="mono">轉換數</td><td class="c">整數</td><td class="mono">18</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">由此表推導 ROAS、CTR、CVR、單件廣告成本；「廣告費占營收 ≤ 12%」即 <span class="mono">SUM(廣告花費) / SUM(淨營收)</span>。</p>
+    </div>
+
+    <div class="card">
+      <h3>Fact_KPI — KPI 事實表（第 3 頁資料來源）</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">欄位</th><th class="c" style="width:110px">資料類型</th><th>說明 / 範例值</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">日期</td><td class="c">日期</td><td class="mono">2026/1/1（以週為彙總單位亦可）</td></tr>
+            <tr><td class="mono">KPI 名稱</td><td class="c">文字</td><td class="mono">廣告 ROAS（須與第 3 頁 14 項名稱完全一致，才能篩選）</td></tr>
+            <tr><td class="mono">實際值</td><td class="c">小數</td><td class="mono">3.20</td></tr>
+            <tr><td class="mono">目標值</td><td class="c">小數</td><td class="mono">3.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">14 項 KPI 的「名稱、目標值、計算口徑」請直接照抄 06 的表格；實際值前期可先由蝦皮後台＋Google Sheets 彙總後貼入，成熟後再改由上方事實表 DAX 自動帶出。</p>
+    </div>
+  </section>
+  <!-- ============ 04 ============ -->
+  <section id="s4">
+    <div class="sec-head">
+      <div class="sec-no">04</div>
+      <div><h2>第 1 頁 · 成本瀑布圖頁</h2><p>一眼看完「699 元被什麼吃掉、最後剩多少」；誠實聲明固定放在右下角。</p></div>
+    </div>
+
+    <div class="grid3">
+      <div class="kpi"><div class="k-label">售價</div><div class="k-value num">NT$699.00</div><div class="k-foot">基準售價（假設）</div></div>
+      <div class="kpi red"><div class="k-label">總成本</div><div class="k-value num">NT$529.09</div><div class="k-foot">占售價 75.7%</div></div>
+      <div class="kpi teal"><div class="k-label">單件毛利</div><div class="k-value num">NT$169.91</div><div class="k-foot">毛利率 24.3%</div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <figure>
+        <div class="fig-head"><h3>單件成本瀑布圖（從售價 699 逐項扣除 → 毛利 169.91）</h3><span class="tag fixed">圖表配置建議：Power BI 內建「瀑布圖」</span></div>
+        <svg viewBox="0 0 980 430" width="100%" role="img" aria-label="單件成本瀑布圖" xmlns="http://www.w3.org/2000/svg" font-family="inherit">
+<line x1="54" y1="372.0" x2="966" y2="372.0" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="376.0" text-anchor="end" font-size="11" fill="#9AA3AD">0</text>
+<line x1="54" y1="315.7" x2="966" y2="315.7" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="319.7" text-anchor="end" font-size="11" fill="#9AA3AD">120</text>
+<line x1="54" y1="259.3" x2="966" y2="259.3" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="263.3" text-anchor="end" font-size="11" fill="#9AA3AD">240</text>
+<line x1="54" y1="203.0" x2="966" y2="203.0" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="207.0" text-anchor="end" font-size="11" fill="#9AA3AD">360</text>
+<line x1="54" y1="146.7" x2="966" y2="146.7" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="150.7" text-anchor="end" font-size="11" fill="#9AA3AD">480</text>
+<line x1="54" y1="90.3" x2="966" y2="90.3" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="94.3" text-anchor="end" font-size="11" fill="#9AA3AD">600</text>
+<line x1="54" y1="34.0" x2="966" y2="34.0" stroke="#E6E2DA" stroke-width="1"/>
+<text x="46" y="38.0" text-anchor="end" font-size="11" fill="#9AA3AD">720</text>
+<text x="46" y="20" text-anchor="end" font-size="10.5" fill="#9AA3AD">NT$</text>
+<rect x="65.6" y="43.9" width="37.7" height="328.1" rx="2.5" fill="#16202B"/>
+<text x="84.4" y="27.9" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">699.00</text>
+<text x="84.4" y="38.9" text-anchor="middle" font-size="10" fill="#9AA3AD">100%</text>
+<text x="84.4" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">售價</text>
+<line x1="84.4" y1="43.9" x2="126.4" y2="43.9" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="126.4" y="43.9" width="37.7" height="122.1" rx="2.5" fill="#C0392B"/>
+<text x="145.2" y="27.9" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−260.00</text>
+<text x="145.2" y="38.9" text-anchor="middle" font-size="10" fill="#9AA3AD">37.2%</text>
+<text x="145.2" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">商品進價</text>
+<line x1="145.2" y1="165.9" x2="187.2" y2="165.9" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="187.2" y="165.9" width="37.7" height="11.7" rx="2.5" fill="#C0392B"/>
+<text x="206.0" y="149.9" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−25.00</text>
+<text x="206.0" y="160.9" text-anchor="middle" font-size="10" fill="#9AA3AD">3.6%</text>
+<text x="206.0" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">國際運費</text>
+<line x1="206.0" y1="177.7" x2="248.0" y2="177.7" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="248.0" y="177.7" width="37.7" height="6.7" rx="2.5" fill="#C0392B"/>
+<text x="266.8" y="161.7" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−14.25</text>
+<text x="266.8" y="172.7" text-anchor="middle" font-size="10" fill="#9AA3AD">2.0%</text>
+<text x="266.8" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">進口關稅</text>
+<line x1="266.8" y1="184.3" x2="308.8" y2="184.3" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="308.8" y="184.3" width="37.7" height="7.0" rx="2.5" fill="#C0392B"/>
+<text x="327.6" y="168.3" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−14.96</text>
+<text x="327.6" y="179.3" text-anchor="middle" font-size="10" fill="#9AA3AD">2.1%</text>
+<text x="327.6" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">營業稅</text>
+<line x1="327.6" y1="191.4" x2="369.6" y2="191.4" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="369.6" y="191.4" width="37.7" height="5.6" rx="2.5" fill="#C0392B"/>
+<text x="388.4" y="175.4" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−12.00</text>
+<text x="388.4" y="186.4" text-anchor="middle" font-size="10" fill="#9AA3AD">1.7%</text>
+<text x="388.4" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">包材</text>
+<line x1="388.4" y1="197.0" x2="430.4" y2="197.0" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="430.4" y="197.0" width="37.7" height="3.8" rx="2.5" fill="#C0392B"/>
+<text x="449.2" y="181.0" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−8.00</text>
+<text x="449.2" y="192.0" text-anchor="middle" font-size="10" fill="#9AA3AD">1.1%</text>
+<text x="449.2" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">倉儲</text>
+<line x1="449.2" y1="200.8" x2="491.2" y2="200.8" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="491.2" y="200.8" width="37.7" height="16.4" rx="2.5" fill="#C0392B"/>
+<text x="510.0" y="184.8" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−35.00</text>
+<text x="510.0" y="195.8" text-anchor="middle" font-size="10" fill="#9AA3AD">5.0%</text>
+<text x="510.0" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">退貨損耗</text>
+<line x1="510.0" y1="217.2" x2="552.0" y2="217.2" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="552.0" y="217.2" width="37.7" height="13.1" rx="2.5" fill="#C0392B"/>
+<text x="570.8" y="201.2" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−27.96</text>
+<text x="570.8" y="212.2" text-anchor="middle" font-size="10" fill="#9AA3AD">4.0%</text>
+<text x="570.8" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">平台手續費</text>
+<line x1="570.8" y1="230.3" x2="612.8" y2="230.3" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="612.8" y="230.3" width="37.7" height="19.7" rx="2.5" fill="#C0392B"/>
+<text x="631.6" y="214.3" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−41.94</text>
+<text x="631.6" y="225.3" text-anchor="middle" font-size="10" fill="#9AA3AD">6.0%</text>
+<text x="631.6" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">免運服務費</text>
+<line x1="631.6" y1="250.0" x2="673.6" y2="250.0" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="673.6" y="250.0" width="37.7" height="8.2" rx="2.5" fill="#C0392B"/>
+<text x="692.4" y="234.0" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−17.48</text>
+<text x="692.4" y="245.0" text-anchor="middle" font-size="10" fill="#9AA3AD">2.5%</text>
+<text x="692.4" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">金流處理費</text>
+<line x1="692.4" y1="258.2" x2="734.4" y2="258.2" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="734.4" y="258.2" width="37.7" height="1.2" rx="2.5" fill="#C0392B"/>
+<text x="753.2" y="242.2" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−2.50</text>
+<text x="753.2" y="253.2" text-anchor="middle" font-size="10" fill="#9AA3AD">0.4%</text>
+<text x="753.2" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">代收發票費</text>
+<line x1="753.2" y1="259.4" x2="795.2" y2="259.4" stroke="#C9CFD6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="795.2" y="259.4" width="37.7" height="32.9" rx="2.5" fill="#C0392B"/>
+<text x="814.0" y="243.4" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">−70.00</text>
+<text x="814.0" y="254.4" text-anchor="middle" font-size="10" fill="#9AA3AD">10.0%</text>
+<text x="814.0" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">廣告費</text>
+<rect x="856.0" y="123.6" width="37.7" height="248.4" rx="2.5" fill="#7A8794"/>
+<text x="874.8" y="107.6" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">529.09</text>
+<text x="874.8" y="118.6" text-anchor="middle" font-size="10" fill="#9AA3AD">75.7%</text>
+<text x="874.8" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">總成本</text>
+<rect x="916.8" y="292.2" width="37.7" height="79.8" rx="2.5" fill="#0F766E"/>
+<text x="935.6" y="276.2" text-anchor="middle" font-size="11.5" font-weight="600" fill="#16202B">169.91</text>
+<text x="935.6" y="287.2" text-anchor="middle" font-size="10" fill="#9AA3AD">24.3%</text>
+<text x="935.6" y="390.0" text-anchor="middle" font-size="11" fill="#16202B">單件毛利</text>
+<line x1="54" y1="372.0" x2="966" y2="372.0" stroke="#B9C0C8" stroke-width="1.2"/>
+</svg>
+        <figcaption>深色為售價起點，紅色為各成本扣除項，灰色為總成本（小計），綠色為單件毛利。百分比為占售價比重；連線為累計餘額推移。所有扣除項金額皆來自 02 的試算表，未另行推估。</figcaption>
+      </figure>
+    </div>
+
+    <div class="card">
+      <h3>第 1 頁視覺化配置（Visual-level 設定）</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">視覺物件</th><th class="c" style="width:120px">類型</th><th>欄位與設定</th></tr></thead>
+          <tbody>
+            <tr><td>卡片 ×4</td><td class="c">卡片 Card</td><td>數值依序放入 <span class="mono">[售價]=699</span>、<span class="mono">[總成本]</span>、<span class="mono">[單件毛利]</span>、<span class="mono">[毛利率]</span>；格式：貨幣 NT$、小數 2 位、字級 28–32pt；色彩分別為墨、紅、紅、綠（與瀑布圖一致）。</td></tr>
+            <tr><td>成本瀑布圖</td><td class="c">瀑布圖 Waterfall</td><td>類別：<span class="mono">Cost_SingleUnit[成本項目]</span>；Y 軸：<span class="mono">[金額]</span>。請將「總成本」列的「提供小計」設為 <b>小計</b>、「售價」設為 <b>總計起點</b>、「單件毛利」設為 <b>總計終點</b>，即自動產生起點→扣除→小計→終點的瀑布形態。<br>排序：務必依 02 表格順序固定（進價→運費→關稅→營業稅→包材→倉儲→退貨損耗→四項平台費→發票費→廣告費），<b>不要</b>按金額遞減排序，才能對照原文表格。</td></tr>
+            <tr><td>成本結構橫條</td><td class="c">100% 堆疊橫條圖</td><td>圖例：<span class="mono">[成本項目]</span>；值：<span class="mono">[金額]</span>。用於回答「哪一塊最大」：進價 37.2% 遠高於其他，是唯一值得議價的項目。</td></tr>
+            <tr><td>誠實聲明文字框</td><td class="c">文字框 Text box</td><td>請「原稿貼上」01 的誠實聲明全文（假設值／應回官方查證／未包含項目），字級 10–11pt、底色淺黃、框線琥珀色。此為合規要求，<b>不可精簡或刪除</b>。</td></tr>
+            <tr><td>互動設定</td><td class="c">編輯交互作用</td><td>瀑布圖與橫條圖設為「篩選」卡片區；卡片區設為「無」，避免卡片反過來篩選圖表造成困惑。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note red"><h4>第 1 頁必須保留的誠實聲明（文字框內容）</h4><p>關稅 5% 為<b>假設值</b>，正式應以關港貿單一窗口（CCC 8507.60.00.10-7）實際稅率替換；蝦皮 2026 費率、匯率 NT$32.5、進價 US$8、海運分攤 NT$25、退貨率 8%、廣告費 NT$70 亦皆為假設值，請以賣家中心公告與實際帳務查證後回填。BSMI 字號需以實際證書字號填入。</p></div>
+    </div>
+  </section>
+
+  <!-- ============ 05 ============ -->
+  <section id="s5">
+    <div class="sec-head">
+      <div class="sec-no">05</div>
+      <div><h2>第 2 頁 · 敏感性分析頁</h2><p>用 What-if 參數讓模型可調；矩陣圖回答「賣貴一點或改走官網，哪個對毛利更有利」。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>What-if 參數（建模 → 新建參數 → 數值範圍）</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:170px">參數</th><th class="c" style="width:110px">類型</th><th class="c" style="width:110px">範圍 / 增量</th><th>用途與對應成本</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">廣告費比例</td><td class="c">小數（%）</td><td class="c">5% – 25%，1%</td><td>預設 10%（=NT$70）。每 +1% 增加 NT$6.99 成本；升至 20%（NT$140）見下方卡片。</td></tr>
+            <tr><td class="mono">退貨率</td><td class="c">小數（%）</td><td class="c">0% – 25%，1%</td><td>預設 8%（=NT$35，隱含每 1% ≈ NT$4.375）。升至 15% 見下方卡片。</td></tr>
+            <tr><td class="mono">售價</td><td class="c">整數（NT$）</td><td class="c">549 – 849，50</td><td>矩陣圖列軸；同步驅動平台費（蝦皮 12.5%＋NT$2.5）。</td></tr>
+            <tr><td class="mono">關稅率 / 營業稅率</td><td class="c">小數（%）</td><td class="c">0% – 15%，1%</td><td>正式稅率出爐後，只改這兩個參數即可全模型更新。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <div class="kpi amber"><div class="k-label">廣告費升至 NT$140（20%）</div><div class="k-value num">14.3%</div><div class="k-foot">毛利率由 24.3% → 14.3%；總成本 599.09、毛利 99.91</div></div>
+      <div class="kpi amber"><div class="k-label">退貨率升至 15%</div><div class="k-value num">19.9%</div><div class="k-foot">毛利率由 24.3% → 19.9%；總成本 559.72、毛利 139.28</div></div>
+      <div class="kpi red"><div class="k-label">兩者同時發生</div><div class="k-value num">9.9%</div><div class="k-foot">毛利率僅 9.9%；總成本 629.72、毛利 69.28</div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>矩陣圖：售價區間 × 通路（蝦皮／官網）毛利比較</h3>
+      <p class="hint">固定成本（進價 260＋運費 25＋關稅 14.25＋營業稅 14.96＋包材 12＋倉儲 8＋退貨 35＋廣告 70）＝369.21＋70。蝦皮變動費率 12.5%＋NT$2.5；官網假設免運服務費 6% 取消、改計 2.9% 自有金流、宅配運費 NT$60 由賣家吸收、發票費 NT$2.5。<span class="tag assume">官網費率為假設</span></p>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th class="c">售價（NT$）</th>
+            <th class="r">蝦皮 · 毛利</th><th class="r">蝦皮 · 毛利率</th>
+            <th class="r">官網 · 毛利</th><th class="r">官網 · 毛利率</th>
+            <th class="r">官網 − 蝦皮</th><th class="c">備註</th>
+          </tr></thead>
+          <tbody>
+            <tr><td class="c num">549</td><td class="r num">38.67</td><td class="r num">7.0%</td><td class="r num">31.37</td><td class="r num">5.7%</td><td class="r num">−7.30</td><td class="c">低於 20% 目標</td></tr>
+            <tr><td class="c num">599</td><td class="r num">82.42</td><td class="r num">13.8%</td><td class="r num">79.92</td><td class="r num">13.3%</td><td class="r num">−2.50</td><td class="c">低於 20% 目標</td></tr>
+            <tr><td class="c num">649</td><td class="r num">126.17</td><td class="r num">19.4%</td><td class="r num">128.47</td><td class="r num">19.8%</td><td class="r num">+2.30</td><td class="c">貼近 20% 目標</td></tr>
+            <tr class="sub"><td class="c num">699</td><td class="r num">169.91</td><td class="r num">24.3%</td><td class="r num">177.02</td><td class="r num">25.3%</td><td class="r num">+7.10</td><td class="c">基準情境</td></tr>
+            <tr><td class="c num">749</td><td class="r num">213.67</td><td class="r num">28.5%</td><td class="r num">225.57</td><td class="r num">30.1%</td><td class="r num">+11.90</td><td class="c">＋50 元售價 ≈ ＋6.4pp</td></tr>
+            <tr><td class="c num">799</td><td class="r num">257.42</td><td class="r num">32.2%</td><td class="r num">274.12</td><td class="r num">34.3%</td><td class="r num">+16.70</td><td class="c">＋100 元售價 ≈ ＋12.1pp</td></tr>
+            <tr><td class="c num">849</td><td class="r num">301.17</td><td class="r num">35.5%</td><td class="r num">322.67</td><td class="r num">38.0%</td><td class="r num">+21.50</td><td class="c">需評估價格競爭力</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint" style="margin-top:10px">保本售價：蝦皮約 <b class="num">NT$504.81</b>、官網約 <b class="num">NT$516.69</b>（毛利 = 0 的價格）。<b>讀法提醒：</b>官網毛利較高是因為省下 6% 免運服務費，但官網沒有平台流量，廣告費通常高於 NT$70，因此本比較<b>不包含</b>官網流量成本差異，不可直接解讀為「官網一定比較賺」。各格金額以公式現算，與 02 試算表的逐項四捨五入結果可能有 ±0.01 的尾差（699 列已對齊為 169.91）。</p>
+    </div>
+
+    <div class="card">
+      <h3>第 2 頁視覺化配置</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">視覺物件</th><th class="c" style="width:120px">類型</th><th>欄位與設定</th></tr></thead>
+          <tbody>
+            <tr><td>What-if 參數</td><td class="c">參數篩選器</td><td>插入 <span class="mono">廣告費比例</span>、<span class="mono">退貨率</span>、<span class="mono">售價</span> 三個數值範圍參數篩選器；同步顯示 <span class="mono">[廣告費比例值]</span>、<span class="mono">[退貨率值]</span> 供檢視。</td></tr>
+            <tr><td>毛利矩陣</td><td class="c">矩陣 Matrix</td><td>列：<span class="mono">[售價]</span>（7 個區間）；欄：<span class="mono">Fact_Sales[通路]</span>（蝦皮／官網）；值：<span class="mono">[毛利金額]</span>、<span class="mono">[毛利率]</span>。開啟「資料列總計／欄總計」；毛利率套用條件式格式（&lt;20% 紅、≥20% 綠）。</td></tr>
+            <tr><td>情境卡片 ×3</td><td class="c">卡片 Card</td><td>分別固定顯示：廣告費 20%、退貨率 15%、兩者併發的毛利率。以三個量值 <span class="mono">[毛利率_廣告140]</span>、<span class="mono">[毛利率_退貨15]</span>、<span class="mono">[毛利率_併發]</span> 供Dimension，避免使用者拉到參數時數字消失。</td></tr>
+            <tr><td>保本曲線</td><td class="c">折線圖 Line</td><td>X 軸：售價 549–849；Y 軸：毛利率；圖例：通路。加一條 20% 的常數線（分析窗格 → 常數線），標示「毛利率守門檻 20%」。</td></tr>
+            <tr><td>參數敏感度</td><td class="c">散佈圖 / 熱力方塊</td><td>X：退貨率、Y：廣告費比例、色彩：毛利率。用於找出「在哪個組合下毛利率跌破 20%」。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <!-- ============ 06 ============ -->
+  <section id="s6">
+    <div class="sec-head">
+      <div class="sec-no">06</div>
+      <div><h2>第 3 頁 · 90 天 KPI 頁</h2><p>KPI 卡片 + 明細表；每項都標明目標值、計算口徑與資料來源，方便逐週回填。</p></div>
+    </div>
+
+    <div class="grid3">
+      <div class="kpi teal"><div class="k-label">廣告 ROAS</div><div class="k-value num">≥ 3.0</div><div class="k-foot">淨營收 ÷ 廣告花費</div></div>
+      <div class="kpi teal"><div class="k-label">單件毛利率</div><div class="k-value num">≥ 20%</div><div class="k-foot">目前基準 24.3%（假設值）</div></div>
+      <div class="kpi teal"><div class="k-label">退貨率</div><div class="k-value num">≤ 8%</div><div class="k-foot">退貨件數 ÷ 出貨件數</div></div>
+      <div class="kpi"><div class="k-label">超商取貨占比</div><div class="k-value num">≥ 55%</div><div class="k-foot">店到店＋超商取貨 ÷ 總訂單</div></div>
+      <div class="kpi"><div class="k-label">廣告費占營收</div><div class="k-value num">≤ 12%</div><div class="k-foot">目前假設約 10%</div></div>
+      <div class="kpi"><div class="k-label">BSMI＋Wh 標示完整率</div><div class="k-value num">100%</div><div class="k-foot">合規紅線，不可妥協</div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>14 項 KPI 指標與目標（請整表貼入 Fact_KPI 的建檔依據）</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th class="c" style="width:38px">#</th><th style="width:170px">KPI 名稱</th><th class="c" style="width:110px">目標值</th>
+            <th style="width:250px">計算口徑</th><th style="width:170px">資料來源</th><th class="c" style="width:90px">更新頻率</th>
+          </tr></thead>
+          <tbody>
+            <tr><td class="c">1</td><td>商品規格完整率</td><td class="c num">≥ 90%</td><td class="mono">已填規格欄位數 ÷ 應填欄位數</td><td>Dim_Product＋商品頁檢核表</td><td class="c">每週</td></tr>
+            <tr><td class="c">2</td><td>AI 可讀取欄位完整率</td><td class="c num">≥ 85%</td><td class="mono">結構化欄位（標題／賣點／規格表）完成數 ÷ 總數</td><td>商品頁檢核表（人工盤點）</td><td class="c">每週</td></tr>
+            <tr><td class="c">3</td><td>BSMI + Wh 標示完整率</td><td class="c num">100%</td><td class="mono">同時有 BSMI 字號與 Wh 標示的 SKU ÷ 總 SKU</td><td>Dim_Product（BSMI 字號、Wh）</td><td class="c">每次上架</td></tr>
+            <tr><td class="c">4</td><td>每週短影音</td><td class="c num">1 支</td><td class="mono">當週發布短影音支數（≥1 即達標）</td><td>內容排程表（人工）</td><td class="c">每週</td></tr>
+            <tr><td class="c">5</td><td>每兩週直播</td><td class="c num">1 場</td><td class="mono">每 14 天直播場次（≥1 即達標）</td><td>內容排程表（人工）</td><td class="c">雙週</td></tr>
+            <tr><td class="c">6</td><td>直播後 7 日加購率提升</td><td class="c num">+10%</td><td class="mono">（直播後 7 日加購件數 − 直播前 7 日）÷ 直播前 7 日</td><td>Fact_Sales（依日期區間比較）</td><td class="c">每場直播後</td></tr>
+            <tr><td class="c">7</td><td>廣告 ROAS</td><td class="c num">≥ 3.0</td><td class="mono">SUM(淨營收) ÷ SUM(廣告花費)</td><td>Fact_Sales＋Fact_Ads</td><td class="c">每日</td></tr>
+            <tr><td class="c">8</td><td>廣告費占營收</td><td class="c num">≤ 12%</td><td class="mono">SUM(廣告花費) ÷ SUM(淨營收)</td><td>Fact_Sales＋Fact_Ads</td><td class="c">每日</td></tr>
+            <tr><td class="c">9</td><td>超商取貨占比</td><td class="c num">≥ 55%</td><td class="mono">配送方式 ∈ {店到店, 超商取貨} 的件數 ÷ 總件數</td><td>Fact_Sales[配送方式]</td><td class="c">每週</td></tr>
+            <tr><td class="c">10</td><td>退貨率</td><td class="c num">≤ 8%</td><td class="mono">SUM(數量 × 退貨旗標) ÷ SUM(數量)</td><td>Fact_Sales[退貨旗標]</td><td class="c">每週</td></tr>
+            <tr><td class="c">11</td><td>24 小時回覆率</td><td class="c num">≥ 90%</td><td class="mono">24 小時內回覆的訊息數 ÷ 總訊息數</td><td>蝦皮聊天後台（人工匯入）</td><td class="c">每週</td></tr>
+            <tr><td class="c">12</td><td>單件毛利率</td><td class="c num">≥ 20%</td><td class="mono">(售價 − 總成本) ÷ 售價</td><td>Cost_SingleUnit（基準 24.3%）</td><td class="c">每月</td></tr>
+            <tr><td class="c">13</td><td>包材用量下降</td><td class="c num">−10%</td><td class="mono">(本期包材用量 − 基期) ÷ 基期</td><td>包材採購紀錄（人工）</td><td class="c">每月</td></tr>
+            <tr><td class="c">14</td><td>退貨整新率</td><td class="c num">≥ 60%</td><td class="mono">可整新再售件數 ÷ 退貨件數</td><td>退貨處理紀錄（人工）</td><td class="c">每月</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><h4>Fact_KPI 建檔範例（前 3 列）</h4><p class="mono" style="white-space:pre;overflow-x:auto;margin:6px 0 0">日期,KPI 名稱,實際值,目標值
+2026-01-07,商品規格完整率,0.92,0.90
+2026-01-07,AI 可讀取欄位完整率,0.81,0.85
+2026-01-07,BSMI + Wh 標示完整率,1.00,1.00</p><p style="margin-top:8px">名稱請與上表<b>逐字一致</b>；比率型 KPI 建議以小數（0.92）儲存，再於 Power BI 將格式改為百分比，避免「90% 存成 90」的陷阱。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>第 3 頁視覺化配置</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th style="width:150px">視覺物件</th><th class="c" style="width:120px">類型</th><th>欄位與設定</th></tr></thead>
+          <tbody>
+            <tr><td>KPI 卡片（6 張）</td><td class="c">卡片 Card</td><td>固定顯示 ROAS、單件毛利率、退貨率、超商取貨占比、廣告費占營收、BSMI＋Wh 完整率；數值格式分別為倍數、百分比、百分比、百分比、百分比、百分比。</td></tr>
+            <tr><td>KPI 明細表</td><td class="c">表格 Table</td><td>欄位：<span class="mono">KPI 名稱、目標值、實際值、達成率、狀態</span>。<span class="mono">狀態 = IF(實際值達標, "達標", "未達標")</span>；對「狀態」套用條件式格式（圖示或背景色），未達標以紅色凸顯。</td></tr>
+            <tr><td>達成率儀表</td><td class="c">儀表板 Gauge</td><td>值：<span class="mono">[實際值]</span>；目標：<span class="mono">[目標值]</span>。適合 ROAS、24 小時回覆率這類「越高越好」的指標。</td></tr>
+            <tr><td>90 天趨勢</td><td class="c">折線圖 Line</td><td>X 軸：<span class="mono">Fact_KPI[日期]</span>（90 天）；Y 軸：<span class="mono">[實際值]</span>；圖例：<span class="mono">[KPI 名稱]</span>。用篩選器一次只選 1–2 個指標，否則座標會互相壓縮。</td></tr>
+            <tr><td>內容節奏追蹤</td><td class="c">堆疊柱＋折線（組合圖）</td><td>柱：短影音支數、直播場數（雙週）；折線：直播後 7 日加購率提升幅度。用於確認「每週 1 支、每兩週 1 場」的節奏有沒有掉。</td></tr>
+            <tr><td>日期篩選器</td><td class="c">相對日期篩選器</td><td>以 <span class="mono">Fact_KPI[日期]</span> 或獨立日期表建立「最近 90 天」相對篩選，整頁連動。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 07 ============ -->
+  <section id="s7">
+    <div class="sec-head">
+      <div class="sec-no">07</div>
+      <div><h2>DAX 量值與建檔步驟</h2><p>貼上即可用的核心量值，以及 6 個步驟完成三頁報表。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>核心 DAX 量值（複製到「針對 Cost_SingleUnit / 全域」）</h3>
+      <div class="code"><span class="c">// 單件成本模型（蝦皮基準，全部數字來自 02 試算表）</span>
+售價        = 699
+總成本      = SUM ( Cost_SingleUnit[金額] )
+單件毛利    = [售價] - [總成本]
+毛利率      = DIVIDE ( [單件毛利], [售價] )
+
+<span class="c">// 平台費（以費率儲存、金額現算）</span>
+平台費金額 =
+    SUMX (
+        Fact_Sales,
+        VAR 營收 = Fact_Sales[售價] * Fact_Sales[數量]
+        RETURN
+            IF ( Fact_Sales[通路] = "蝦皮",
+                營收 * ( RELATED ( Fact_PlatformFee[成交手續費率] )
+                       + RELATED ( Fact_PlatformFee[免運服務費率] )
+                       + RELATED ( Fact_PlatformFee[金流費率] ) )
+                  + RELATED ( Fact_PlatformFee[發票費] ) * Fact_Sales[數量],
+                營收 * 0.029 + 60 * Fact_Sales[數量] )   <span class="c">// 官網：2.9% 金流 + NT$60 宅配（假設）</span>
+    )
+
+<span class="c">// 廣告與 KPI</span>
+淨營收      = SUMX ( Fact_Sales, Fact_Sales[售價] * Fact_Sales[數量] * ( 1 - Fact_Sales[退貨旗標] ) )
+廣告花費    = SUM ( Fact_Ads[廣告花費] )
+廣告ROAS    = DIVIDE ( [淨營收], [廣告花費] )
+廣告費占營收 = DIVIDE ( [廣告花費], [淨營收] )
+退貨率      = DIVIDE ( SUMX ( Fact_Sales, Fact_Sales[數量] * Fact_Sales[退貨旗標] ), SUM ( Fact_Sales[數量] ) )
+超商取貨占比 = DIVIDE (
+    SUMX ( FILTER ( Fact_Sales, Fact_Sales[配送方式] IN { "店到店", "超商取貨" } ), Fact_Sales[數量] ),
+    SUM ( Fact_Sales[數量] ) )
+
+<span class="c">// 情境卡片（不依賴使用者拉動參數，永遠顯示）</span>
+毛利率_廣告140   = DIVIDE ( [單件毛利] - ( 0.20 * [售價] - 70 ), [售價] )
+毛利率_退貨15   = DIVIDE ( [單件毛利] - ( 35 / 0.08 * ( 0.15 - 0.08 ) ), [售價] )
+毛利率_併發      = DIVIDE ( [單件毛利] - ( 0.20 * [售價] - 70 ) - ( 35 / 0.08 * ( 0.15 - 0.08 ) ), [售價] )</div>
+      <div class="note"><h4>量值撰寫提醒</h4><p>1) 百分比量值請一律用 <span class="mono">DIVIDE()</span> 避免除以零；2) <span class="mono">RELATED()</span> 只在「多對一」方向有效，Fact_PlatformFee 需以 Order_ID 對 Fact_Sales 建立關係；3) 匯率與稅率若做成 What-if 參數，請把 02 表中的寫死數字改為參數運算式，並在模型註解標明「假設值，待官方查證」。</p></div>
+    </div>
+
+    <div class="card">
+      <h3>建檔步驟（建議順序）</h3>
+      <ol class="flow">
+        <li><b>建立 6 張資料表</b><p>在 Excel／CSV 建好欄位後以「取得資料」匯入；資料類型在 Power Query 設定完成（日期＝日期、比率＝小數、金額＝小數 2 位）。</p></li>
+        <li><b>建立 Cost_SingleUnit</b><p>把 02 的 12 行成本項目做成兩欄（成本項目、金額）＋售價、總成本、單件毛利三列，作為第 1 頁瀑布圖唯一來源。</p></li>
+        <li><b>Model View 拉關係</b><p>Dim_Product → 四張事實表（Product_ID）；Fact_Sales → Fact_PlatformFee（Order_ID）；Fact_KPI 不建立關係。</p></li>
+        <li><b>建日期表與 What-if 參數</b><p>日期表以 CALENDAR 覆蓋 90 天，與三張事實表的日期建立關係；再建廣告費比例、退貨率、售價、關稅率、營業稅率五個參數。</p></li>
+        <li><b>貼上 DAX 量值</b><p>先做單件成本模型（第 1 頁），再做交易與 KPI 量值（第 2、3 頁），逐一驗算：總成本應等於 529.09、單件毛利 169.91、毛利率 24.3%。</p></li>
+        <li><b>排版三頁並放上誠實聲明</b><p>第 1 頁瀑布＋卡片＋聲明文字框；第 2 頁參數＋矩陣＋情境卡片＋保本曲線；第 3 頁 KPI 卡片＋明細表＋儀表板＋90 天趨勢。全案發布前再檢查一次所有假設值是否都有標示。</p></li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h3>交付前檢查清單</h3>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th class="c" style="width:46px">✓</th><th>檢查項</th><th class="c" style="width:110px">對應章節</th></tr></thead>
+          <tbody>
+            <tr><td class="c">☐</td><td>6 張資料表欄位、型態、關係已建立，無循環關係</td><td class="c">03</td></tr>
+            <tr><td class="c">☐</td><td>12 項成本數字與試算表完全一致，總成本 529.09／毛利 169.91</td><td class="c">02</td></tr>
+            <tr><td class="c">☐</td><td>關稅 5% 已標示為假設值，並留好正式稅率替換位置</td><td class="c">01 / 03</td></tr>
+            <tr><td class="c">☐</td><td>蝦皮 2026 四項費率已於 Fact_PlatformFee 以費率儲存</td><td class="c">03</td></tr>
+            <tr><td class="c">☐</td><td>第 1 頁文字框完整保留誠實聲明（假設值／查證項目／未包含項目）</td><td class="c">04</td></tr>
+            <tr><td class="c">☐</td><td>第 2 頁官網費率已標示為假設，並註明未含流量成本差異</td><td class="c">05</td></tr>
+            <tr><td class="c">☐</td><td>第 3 頁 14 項 KPI 名稱逐字一致、目標值齊備、型態正確</td><td class="c">06</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    行動電源成本試算與 90 天 KPI · Power BI 資料結構與視覺化配置建議｜本文件所有成本數字沿用原始試算表，未另行調整。<br>
+    關稅 5%、營業稅 5%、匯率 NT$32.5、進價 US$8、海運分攤 NT$25、退貨率 8%、廣告費 NT$70、蝦皮 2026 費率與官網費率皆為<b>假設值</b>；正式稅率請以關港貿單一窗口查證，平台費率請以蝦皮賣家中心公告為準，BSMI 字號請以實際認證證書填入。
+  </footer>
+</div>
+</body>
+</html>
