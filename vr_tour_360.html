@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>現代三房兩衛 360° VR 互動導覽</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #111; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    #panorama { width: 100%; height: 100%; }
+
+    /* 左上角標題 */
+    .top-bar {
+      position: fixed; top: 18px; left: 20px; z-index: 10;
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(20, 20, 24, 0.72); backdrop-filter: blur(10px);
+      padding: 10px 18px; border-radius: 999px; color: #fff;
+      border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+    .top-bar .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; }
+    .top-bar h1 { font-size: 15px; font-weight: 600; letter-spacing: 0.5px; }
+    .top-bar span { font-size: 13px; color: #d4d4d8; border-left: 1px solid rgba(255,255,255,0.2); padding-left: 12px; }
+
+    /* 鍵盤操作提示 */
+    .key-hint {
+      position: fixed; top: 72px; left: 20px; z-index: 10;
+      background: rgba(18, 18, 22, 0.62); backdrop-filter: blur(8px);
+      color: #e4e4e7; font-size: 12px; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+
+    /* 右上角即時上傳工具列 */
+    .upload-bar {
+      position: fixed; top: 18px; right: 20px; z-index: 10;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .upload-btn {
+      background: rgba(251, 191, 36, 0.92); color: #111;
+      border: none; border-radius: 999px; padding: 10px 16px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .upload-btn:hover { background: #f59e0b; transform: translateY(-1px); }
+    .upload-btn.secondary {
+      background: rgba(18, 18, 22, 0.78); color: #fff;
+      border: 1px solid rgba(255,255,255,0.22); backdrop-filter: blur(8px);
+    }
+    .upload-btn.secondary:hover { background: rgba(255,255,255,0.2); }
+
+    /* 拖曳提示遮罩 */
+    #dropOverlay {
+      display: none; position: fixed; inset: 0; z-index: 50;
+      background: rgba(17, 24, 39, 0.78); backdrop-filter: blur(6px);
+      border: 3px dashed #fbbf24; margin: 14px; border-radius: 18px;
+      align-items: center; justify-content: center;
+      color: #fbbf24; font-size: 22px; font-weight: 700;
+      pointer-events: none;
+    }
+    #dropOverlay.show { display: flex; }
+
+    /* 底部房間縮圖列 */
+    .thumb-strip {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10;
+      display: flex; gap: 10px; padding: 10px 12px;
+      background: rgba(18, 18, 22, 0.75); backdrop-filter: blur(12px);
+      border-radius: 14px; border: 1px solid rgba(255,255,255,0.14);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      max-width: calc(100vw - 32px); overflow-x: auto;
+    }
+    .thumb-item {
+      position: relative; width: 108px; height: 62px; border-radius: 8px;
+      overflow: hidden; cursor: pointer; flex-shrink: 0;
+      border: 2px solid transparent; transition: all 0.2s ease;
+    }
+    .thumb-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-item .label {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.82));
+      color: #fff; font-size: 12px; text-align: center; padding: 10px 4px 4px;
+      font-weight: 500;
+    }
+    .thumb-item:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.55); }
+    .thumb-item.active { border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251,191,36,0.35); }
+
+    /* 自訂切換房間熱點樣式 */
+    .custom-hotspot {
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(18, 18, 22, 0.82); color: #fff;
+      font-size: 13px; font-weight: 600; white-space: nowrap;
+      border: 1.5px solid rgba(255,255,255,0.75);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.38);
+      cursor: pointer; transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .custom-hotspot:hover {
+      background: #fbbf24; color: #111; border-color: #fbbf24;
+      transform: scale(1.08);
+    }
+
+    /* 右下角控制鈕 */
+    .ctrl-bar {
+      position: fixed; bottom: 26px; right: 20px; z-index: 10;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .ctrl-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: rgba(18, 18, 22, 0.78); color: #fff;
+      border: 1px solid rgba(255,255,255,0.2); cursor: pointer;
+      font-size: 16px; display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(8px); transition: background 0.15s ease;
+    }
+    .ctrl-btn:hover { background: rgba(255,255,255,0.22); }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="dot"></div>
+    <h1>現代三房兩衛｜360° VR 導覽</h1>
+    <span id="roomTitle">客廳</span>
+  </div>
+
+  <div class="key-hint">WASD 環看 ｜ Q / E 縮放 ｜ 1–6 切換房間 ｜ 可直接拖曳 360° 圖片進視窗預覽</div>
+
+  <div class="upload-bar">
+    <input type="file" id="fileInput" accept="image/*" style="display:none" />
+    <input type="file" id="multiFileInput" accept="image/*" multiple style="display:none" />
+    <button class="upload-btn" onclick="document.getElementById('fileInput').click()">替換目前房間圖</button>
+    <button class="upload-btn secondary" onclick="document.getElementById('multiFileInput').click()">批次選圖</button>
+  </div>
+
+  <div id="dropOverlay">放開滑鼠以即時套用 360° 全景圖</div>
+
+  <div id="panorama"></div>
+
+  <div class="ctrl-bar">
+    <button class="ctrl-btn" title="放大 (E)" onclick="viewer.setHfov(viewer.getHfov() - 12)">＋</button>
+    <button class="ctrl-btn" title="縮小 (Q)" onclick="viewer.setHfov(viewer.getHfov() + 12)">－</button>
+    <button class="ctrl-btn" title="全螢幕" onclick="viewer.toggleFullscreen()">⛶</button>
+  </div>
+
+  <div class="thumb-strip" id="thumbStrip"></div>
+
+  <script>
+    const sceneMeta = {
+      living:  { title: "客廳",     img: "360_living.jpg" },
+      dining:  { title: "餐廳",     img: "360_dining.jpg" },
+      master:  { title: "主臥",     img: "360_master.jpg" },
+      study:   { title: "多功能房", img: "360_study.jpg" },
+      guest:   { title: "客臥",     img: "360_guest.jpg" },
+      kitchen: { title: "廚房",     img: "360_kitchen.jpg" }
+    };
+    const sceneOrder = Object.keys(sceneMeta);
+    let currentScene = "living";
+
+    function createHotspot(hotSpotDiv, args) {
+      hotSpotDiv.classList.add("custom-hotspot");
+      hotSpotDiv.textContent = args.label;
+    }
+
+    const baseScenes = {
+      living: {
+        title: "客廳",
+        type: "equirectangular",
+        panorama: sceneMeta.living.img,
+        hotSpots: [
+          { pitch: -5, yaw: 175, type: "scene", sceneId: "dining", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 餐廳" } },
+          { pitch: -4, yaw: -155, type: "scene", sceneId: "master", createTooltipFunc: createHotspot, createTooltipArgs: { label: "主臥 ⟫" } },
+          { pitch: -4, yaw: -135, type: "scene", sceneId: "study", createTooltipFunc: createHotspot, createTooltipArgs: { label: "多功能房 ⟫" } }
+        ]
+      },
+      dining: {
+        title: "餐廳",
+        type: "equirectangular",
+        panorama: sceneMeta.dining.img,
+        hotSpots: [
+          { pitch: -5, yaw: 0, type: "scene", sceneId: "living", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 客廳" } },
+          { pitch: -5, yaw: -115, type: "scene", sceneId: "kitchen", createTooltipFunc: createHotspot, createTooltipArgs: { label: "廚房 ⟫" } },
+          { pitch: -5, yaw: -65, type: "scene", sceneId: "guest", createTooltipFunc: createHotspot, createTooltipArgs: { label: "客臥 ⟫" } }
+        ]
+      },
+      master: {
+        title: "主臥",
+        type: "equirectangular",
+        panorama: sceneMeta.master.img,
+        hotSpots: [
+          { pitch: -4, yaw: 135, type: "scene", sceneId: "living", createTooltipFunc: createHotspot, createTooltipArgs: { label: "回客廳 ⟫" } },
+          { pitch: -4, yaw: 155, type: "scene", sceneId: "study", createTooltipFunc: createHotspot, createTooltipArgs: { label: "多功能房 ⟫" } }
+        ]
+      },
+      study: {
+        title: "多功能房",
+        type: "equirectangular",
+        panorama: sceneMeta.study.img,
+        hotSpots: [
+          { pitch: -4, yaw: -120, type: "scene", sceneId: "dining", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 回餐廳" } },
+          { pitch: -4, yaw: -145, type: "scene", sceneId: "master", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 主臥" } }
+        ]
+      },
+      guest: {
+        title: "客臥",
+        type: "equirectangular",
+        panorama: sceneMeta.guest.img,
+        hotSpots: [
+          { pitch: -4, yaw: 60, type: "scene", sceneId: "dining", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 回餐廳" } },
+          { pitch: -4, yaw: 80, type: "scene", sceneId: "kitchen", createTooltipFunc: createHotspot, createTooltipArgs: { label: "廚房 ⟫" } }
+        ]
+      },
+      kitchen: {
+        title: "廚房",
+        type: "equirectangular",
+        panorama: sceneMeta.kitchen.img,
+        hotSpots: [
+          { pitch: -4, yaw: 0, type: "scene", sceneId: "dining", createTooltipFunc: createHotspot, createTooltipArgs: { label: "⟪ 回餐廳" } }
+        ]
+      }
+    };
+
+    let viewer = pannellum.viewer("panorama", {
+      default: {
+        firstScene: "living",
+        autoLoad: true,
+        sceneFadeDuration: 500,
+        showControls: false,
+        keyboardZoom: false,
+        hfov: 105,
+        minHfov: 50,
+        maxHfov: 120
+      },
+      scenes: baseScenes
+    });
+
+    function bindSceneEvents() {
+      viewer.on("scenechange", (sceneId) => {
+        currentScene = sceneId;
+        document.getElementById("roomTitle").textContent = sceneMeta[sceneId].title;
+        document.querySelectorAll(".thumb-item").forEach(el => {
+          el.classList.toggle("active", el.dataset.scene === sceneId);
+        });
+      });
+    }
+    bindSceneEvents();
+
+    // 產生底部縮圖切換列
+    const strip = document.getElementById("thumbStrip");
+    Object.entries(sceneMeta).forEach(([id, info], idx) => {
+      const div = document.createElement("div");
+      div.className = "thumb-item" + (id === "living" ? " active" : "");
+      div.dataset.scene = id;
+      div.innerHTML = `<img src="${info.img}" alt="${info.title}"><div class="label">${idx + 1}. ${info.title}</div>`;
+      div.onclick = () => viewer.loadScene(id);
+      strip.appendChild(div);
+    });
+
+    // 即時替換單一或多個房間圖片
+    function applyImageToScene(sceneId, file) {
+      const url = URL.createObjectURL(file);
+      sceneMeta[sceneId].img = url;
+      baseScenes[sceneId].panorama = url;
+      const thumbImg = document.querySelector(`.thumb-item[data-scene="${sceneId}"] img`);
+      if (thumbImg) thumbImg.src = url;
+    }
+
+    function reloadViewer(targetScene) {
+      const pitch = viewer.getPitch();
+      const yaw = viewer.getYaw();
+      const hfov = viewer.getHfov();
+      viewer.destroy();
+      viewer = pannellum.viewer("panorama", {
+        default: {
+          firstScene: targetScene,
+          autoLoad: true,
+          sceneFadeDuration: 300,
+          showControls: false,
+          keyboardZoom: false,
+          hfov: hfov,
+          pitch: pitch,
+          yaw: yaw,
+          minHfov: 50,
+          maxHfov: 120
+        },
+        scenes: baseScenes
+      });
+      bindSceneEvents();
+    }
+
+    // 單張替換目前房間
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      applyImageToScene(currentScene, file);
+      reloadViewer(currentScene);
+      e.target.value = "";
+    });
+
+    // 批次選圖（依檔名關鍵字自動配對房間）
+    function matchSceneByName(filename) {
+      const n = filename.toLowerCase();
+      if (n.includes("living") || n.includes("客廳")) return "living";
+      if (n.includes("dining") || n.includes("餐廳")) return "dining";
+      if (n.includes("master") || n.includes("主臥")) return "master";
+      if (n.includes("study") || n.includes("多功能") || n.includes("書房")) return "study";
+      if (n.includes("guest") || n.includes("客臥") || n.includes("客房")) return "guest";
+      if (n.includes("kitchen") || n.includes("廚房")) return "kitchen";
+      return null;
+    }
+
+    function handleFiles(files) {
+      let lastMatched = currentScene;
+      Array.from(files).forEach(file => {
+        if (!file.type.startsWith("image/")) return;
+        const matched = (files.length === 1) ? currentScene : (matchSceneByName(file.name) || currentScene);
+        applyImageToScene(matched, file);
+        lastMatched = matched;
+      });
+      reloadViewer(lastMatched);
+    }
+
+    document.getElementById("multiFileInput").addEventListener("change", (e) => {
+      if (e.target.files.length) handleFiles(e.target.files);
+      e.target.value = "";
+    });
+
+    // 支援直接拖曳圖片進瀏覽器視窗
+    const overlay = document.getElementById("dropOverlay");
+    window.addEventListener("dragover", (e) => { e.preventDefault(); overlay.classList.add("show"); });
+    window.addEventListener("dragleave", (e) => { if (e.relatedTarget === null) overlay.classList.remove("show"); });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      overlay.classList.remove("show");
+      if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+    });
+
+    // WASD / 方向鍵平滑環看 + Q/E 縮放 + 1-6 切換房間
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k >= "1" && k <= "6") {
+        const target = sceneOrder[Number(k) - 1];
+        if (target) viewer.loadScene(target);
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+    window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+
+    function loop() {
+      const rotSpeed = 1.6;
+      const zoomSpeed = 1.2;
+      if (keys["a"] || keys["arrowleft"])  viewer.setYaw(viewer.getYaw() - rotSpeed, false);
+      if (keys["d"] || keys["arrowright"]) viewer.setYaw(viewer.getYaw() + rotSpeed, false);
+      if (keys["w"] || keys["arrowup"])    viewer.setPitch(viewer.getPitch() + rotSpeed, false);
+      if (keys["s"] || keys["arrowdown"])  viewer.setPitch(viewer.getPitch() - rotSpeed, false);
+      if (keys["e"]) viewer.setHfov(Math.max(50, viewer.getHfov() - zoomSpeed), false);
+      if (keys["q"]) viewer.setHfov(Math.min(120, viewer.getHfov() + zoomSpeed), false);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
